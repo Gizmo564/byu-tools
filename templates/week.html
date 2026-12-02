@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}All rooms, weekly{% endblock %}
+{% block content %}
+<form class="f" method="get" action="/week">
+  <label>Building
+    <select name="building">
+      <option value="_any">All buildings</option>
+      {% for b in buildings %}<option {{ 'selected' if b.name == building }}>{{ b.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <button>Show</button>
+</form>
+<p class="note">Each room's standard week, one thin bar per day (M&ndash;Sa). Shaded = scheduled class; hover a bar for details. Class meetings only, no one-off reservations.</p>
+<div style="--hour:{{ per_hour }}%">
+  <div class="grid-axis wk-axis">{% for h, pos in ticks %}<span style="left:{{ pos }}%">{{ h | hour_label }}</span>{% endfor %}</div>
+  {% for bname, rooms in groups.items() %}
+  <h3><a href="/building?building={{ bname }}">{{ bname }}</a></h3>
+  {% for r in rooms %}
+  <div class="wk-room">
+    <div class="lbl"><a href="/calendar?building={{ bname }}&room={{ r.number }}">{{ r.number }}</a></div>
+    <div class="bars">
+      {% for d, blocks in r.bars %}
+      <div class="wk-day"><span>{{ d }}</span>
+        <div class="tl">{% for b in blocks %}<div class="blk" style="left:{{ b.pos }}%;width:{{ b.size }}%" title="{{ b.name }} {{ b.start | t12 }}-{{ b.end | t12 }}"></div>{% endfor %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endfor %}
+</div>
+{% endblock %}

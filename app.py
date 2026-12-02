@@ -304,3 +304,26 @@ def building_view():
         marker=marker, marker_pos=marker_pos, rows=rows, ticks=ticks,
         per_hour=60 / (hi - lo) * 100,
     )
+
+
+@app.route('/week')
+def week_view():
+    """Every room's standard week in one long list, grouped by building."""
+    name = request.args.get('building', '_any')
+    by_room = {}
+    for e in Events.select():
+        e.day_list = day_list(e.days)
+        by_room.setdefault(e.room_id, []).append(e)
+    rooms = sorted(classrooms(name), key=lambda r: (r.building.name, natural(r.number)))
+    everything = [e for r in rooms for e in by_room.get(r.id, [])]
+    lo, hi = hour_range(everything)
+    shown = DAY_CODES[:6] + (['Su'] if any('Su' in e.day_list for e in everything) else [])
+
+    groups = {}
+    for r in rooms:
+        events = by_room.get(r.id, [])
+        bars = [(d, [make_block(e, lo, hi) for e in events if d in e.day_list]) for d in shown]
+        groups.setdefault(r.building.name, []).append(dict(number=r.number, bars=bars))
+
+    return render_template('week.html', page='week', buildings=all_buildings(), building=name,
+                           groups=groups, ticks=hour_ticks(lo, hi), per_hour=60 / (hi - lo) * 100)

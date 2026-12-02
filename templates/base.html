@@ -47,6 +47,16 @@
     .marker { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--busy); z-index:2; }
     .tag { font-size:.7rem; margin-left:.4rem; }
     .tag.free { color:var(--free); } .tag.busy { color:var(--busy); }
+    /* all-rooms weekly list */
+    .wk-axis { margin-left:92px; position:sticky; top:0; background:#fff; z-index:3; border-bottom:1px solid var(--line); }
+    .wk-room { display:flex; padding:.3rem 0; border-bottom:1px solid var(--line); }
+    .wk-room .lbl { width:70px; flex:none; font-weight:bold; font-size:.85rem; }
+    .wk-room .bars { flex:1; }
+    .wk-day { display:flex; align-items:center; margin-bottom:1px; }
+    .wk-day span { width:22px; flex:none; font-size:.6rem; color:#567; }
+    .wk-day .tl { flex:1; height:9px; margin-left:0; border:1px solid var(--line); position:relative;
+      background-image:linear-gradient(to right,var(--line) 1px,transparent 1px); background-size:var(--hour) 100%; }
+    .wk-day .blk { top:0; bottom:0; font-size:0; padding:0; }
     /* week calendar */
     .cal { display:grid; grid-template-columns:44px repeat(var(--n),1fr); }
     .cal .hd { text-align:center; font-weight:bold; font-size:.85rem; padding:.2rem 0; border-bottom:2px solid var(--navy); }
@@ -64,6 +74,7 @@
     <nav>
       <a href="/" class="{{ 'active' if page == 'find' }}">Find free rooms</a>
       <a href="/building" class="{{ 'active' if page == 'building' }}">Building day view</a>
+      <a href="/week" class="{{ 'active' if page == 'week' }}">All rooms, weekly</a>
       <a href="/calendar" class="{{ 'active' if page == 'calendar' }}">Room calendar</a>
       <a href="/room" class="{{ 'active' if page == 'room' }}">Room lookup</a>
     </nav>
