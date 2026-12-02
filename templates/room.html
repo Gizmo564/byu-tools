@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import room_picker %}
+{% block title %}Room lookup{% endblock %}
+{% block content %}
+{{ room_picker('/room', buildings, building, rooms, number) }}
+{% if rooms and not number %}
+  <strong>Rooms in {{ building }}:</strong>
+  <div class="chips">{% for r in rooms %}<a href="/room?building={{ building }}&room={{ r.number }}">{{ r.number }}</a>{% endfor %}</div>
+{% endif %}
+{% if building and number %}
+  <h2>{{ building }} {{ number }}</h2>
+  {% if events %}
+    <p><a href="/calendar?building={{ building }}&room={{ number }}">View as weekly calendar</a></p>
+    <table>
+      <tr><th>Course</th><th>Days</th><th>Start</th><th>End</th></tr>
+      {% for e in events %}
+      <tr><td>{{ e.name }}</td><td>{{ e.day_list | join(' ') }}</td><td>{{ e.start_time | t12 }}</td><td>{{ e.end_time | t12 }}</td></tr>
+      {% endfor %}
+    </table>
+  {% elif room %}
+    <p>No scheduled classes in {{ building }} {{ number }}.</p>
+  {% else %}
+    <p>Room <strong>{{ building }} {{ number }}</strong> isn't in the schedule data.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

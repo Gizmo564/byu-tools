@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import room_picker %}
+{% block title %}Room calendar{% endblock %}
+{% block content %}
+{{ room_picker('/calendar', buildings, building, rooms, number) }}
+{% if building and number and not room %}
+  <p>Room <strong>{{ building }} {{ number }}</strong> isn't in the schedule data.</p>
+{% elif room %}
+  <h2>{{ building }} {{ number }} &mdash; weekly schedule
+    <small><a href="/room?building={{ building }}&room={{ number }}">(list view)</a></small></h2>
+  <div class="cal" style="--n:{{ columns | length }}; --hour:{{ per_hour }}%">
+    <div class="hd"></div>
+    {% for c in columns %}<div class="hd">{{ c.name[:3] }}</div>{% endfor %}
+    <div class="axis" style="height:{{ height }}px">
+      {% for h, pos in ticks %}<span style="top:{{ pos }}%">{{ h | hour_label }}</span>{% endfor %}
+    </div>
+    {% for c in columns %}
+    <div class="col" style="height:{{ height }}px">
+      {% for b in c.blocks %}
+      <div class="blk" style="top:{{ b.pos }}%;height:{{ b.size }}%" title="{{ b.name }} {{ b.start | t12 }}-{{ b.end | t12 }}">
+        {{ b.name }}<br>{{ b.start | t12 }}&ndash;{{ b.end | t12 }}</div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if not events %}<p>No scheduled classes in this room.</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Building day view{% endblock %}
+{% block content %}
+<form class="f" method="get" action="/building">
+  <label>Building
+    <select name="building">
+      <option value="">-- select --</option>
+      {% for b in buildings %}<option {{ 'selected' if b.name == building }}>{{ b.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Date <input type="date" name="date" value="{{ date.isoformat() }}"></label>
+  <label>Highlight time <input type="time" name="time" value="{{ marker.strftime('%H:%M') if marker }}"></label>
+  <button>View</button>
+</form>
+{% if building and not building_found %}
+  <p>Building <strong>{{ building }}</strong> isn't in the schedule data.</p>
+{% elif building_found %}
+  <h2>{{ building }} &mdash; {{ day_name }} {{ date.isoformat() }}</h2>
+  <p class="note">Shaded = scheduled class. Empty = no class. Hover a block for details.
+    {% if marker %}Red line = {{ marker | t12 }}.{% endif %}</p>
+  <div style="--hour:{{ per_hour }}%">
+    <div class="grid-axis">{% for h, pos in ticks %}<span style="left:{{ pos }}%">{{ h | hour_label }}</span>{% endfor %}</div>
+    {% for r in rows %}
+    <div class="row">
+      <div class="lbl"><a href="/calendar?building={{ building }}&room={{ r.number }}">{{ r.number }}</a>
+        {% if r.busy is not none %}<span class="tag {{ 'busy' if r.busy else 'free' }}">{{ 'busy' if r.busy else 'free' }}</span>{% endif %}</div>
+      <div class="tl">
+        {% for b in r.blocks %}
+        <div class="blk" style="left:{{ b.pos }}%;width:{{ b.size }}%" title="{{ b.name }} {{ b.start | t12 }}-{{ b.end | t12 }}">{{ b.name }}</div>
+        {% endfor %}
+        {% if marker_pos is not none %}<div class="marker" style="left:{{ marker_pos }}%"></div>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

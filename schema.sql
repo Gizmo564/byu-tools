@@ -57,4 +57,23 @@ CREATE TYPE timerange AS RANGE (
     subtype_diff = time_subtype_diff
 );
 
+DROP TABLE IF EXISTS meta;
+
+-- Written by the scraper (term code and scrape date)
+CREATE TABLE meta (
+  key   text PRIMARY KEY,
+  value text NOT NULL
+);
+
+DROP TABLE IF EXISTS ems_events;
+CREATE TABLE ems_events (
+  id         serial PRIMARY KEY,
+  building   varchar(32) NOT NULL,
+  room       varchar(32) NOT NULL,
+  name       varchar(128) NOT NULL,
+  group_name varchar(128),
+  starts_at  timestamp NOT NULL,
+  ends_at    timestamp NOT NULL
+);
+
 COMMIT;

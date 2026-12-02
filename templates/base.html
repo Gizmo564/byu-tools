@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}BYU room finder{% endblock %}</title>
+  <style>
+    :root { --navy:#002e5d; --light:#d6ebff; --line:#dde3ec; --busy:#c0392b; --free:#2e7d32; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,"Segoe UI",Arial,sans-serif; line-height:1.5; color:#1c2430; }
+    header { background:var(--navy); color:#fff; padding:.6rem 1rem; }
+    header h1 { margin:0 0 .3rem; font-size:1.2rem; }
+    nav { display:flex; flex-wrap:wrap; gap:.4rem; }
+    nav a { color:#cfe3ff; text-decoration:none; padding:.2rem .7rem; border-radius:4px; font-size:.95rem; }
+    nav a.active { background:#fff; color:var(--navy); font-weight:bold; }
+    main { max-width:1000px; margin:1rem auto; padding:0 1rem; }
+    form.f { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin-bottom:1rem; }
+    form.f label { display:flex; flex-direction:column; font-size:.85rem; font-weight:bold; }
+    select, input, button { font:inherit; padding:.4rem .5rem; margin-top:.2rem; }
+    button { background:var(--navy); color:#fff; border:0; border-radius:4px; cursor:pointer; padding:.5rem 1.1rem; }
+    a { color:var(--navy); }
+    .note { font-size:.85rem; color:#566; }
+    .error { background:#fdecea; border-left:4px solid var(--busy); padding:.5rem .8rem; }
+    details { margin:.2rem 0 1rem; }
+    .days label { display:inline-flex; flex-direction:row; gap:.25rem; align-items:center; margin-right:.6rem; font-weight:normal; }
+    .days input { margin:0; }
+    table { border-collapse:collapse; width:100%; }
+    th, td { border:1px solid #ccd; padding:.4rem .6rem; text-align:left; }
+    th { background:#f2f4f8; }
+    .chips { display:flex; flex-wrap:wrap; gap:.4rem; margin:.5rem 0 1rem; }
+    .chips a { background:#eef2f7; padding:.2rem .6rem; border-radius:4px; text-decoration:none; font-size:.9rem; }
+    .results h3 { margin:1.2rem 0 .3rem; }
+    .results ul { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:.4rem; }
+    .results li { background:var(--light); border-bottom:3px solid var(--navy); padding:.2rem .6rem; }
+    .results li small { color:#456; }
+    /* timeline grids */
+    .grid-axis, .tl { position:relative; margin-left:70px; }
+    .grid-axis { height:1.3rem; font-size:.7rem; color:#567; }
+    .grid-axis span { position:absolute; transform:translateX(-50%); }
+    .row { display:flex; align-items:center; }
+    .row .lbl { width:70px; flex:none; font-size:.85rem; }
+    .row .tl { margin-left:0; flex:1; height:26px; border:1px solid var(--line);
+      background-image:linear-gradient(to right,var(--line) 1px,transparent 1px); background-size:var(--hour) 100%; }
+    .blk { position:absolute; background:#9bbbe0; border:1px solid var(--navy); overflow:hidden; font-size:.65rem;
+      white-space:nowrap; text-overflow:ellipsis; padding:0 2px; opacity:.9; }
+    .row .blk { top:1px; bottom:1px; }
+    .marker { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--busy); z-index:2; }
+    .tag { font-size:.7rem; margin-left:.4rem; }
+    .tag.free { color:var(--free); } .tag.busy { color:var(--busy); }
+    /* week calendar */
+    .cal { display:grid; grid-template-columns:44px repeat(var(--n),1fr); }
+    .cal .hd { text-align:center; font-weight:bold; font-size:.85rem; padding:.2rem 0; border-bottom:2px solid var(--navy); }
+    .cal .col { position:relative; border-left:1px solid var(--line);
+      background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px); background-size:100% var(--hour); }
+    .cal .col .blk { left:2px; right:2px; font-size:.72rem; white-space:normal; padding:2px 3px; }
+    .cal .axis { position:relative; font-size:.7rem; color:#567; }
+    .cal .axis span { position:absolute; right:4px; transform:translateY(-50%); }
+    footer { max-width:1000px; margin:2rem auto; padding:.8rem 1rem; border-top:1px solid var(--navy); font-size:.8rem; color:#445; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BYU room finder</h1>
+    <nav>
+      <a href="/" class="{{ 'active' if page == 'find' }}">Find free rooms</a>
+      <a href="/building" class="{{ 'active' if page == 'building' }}">Building day view</a>
+      <a href="/calendar" class="{{ 'active' if page == 'calendar' }}">Room calendar</a>
+      <a href="/room" class="{{ 'active' if page == 'room' }}">Room lookup</a>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer>
+    {% if term_label %}Data: <strong>{{ term_label }}</strong> class schedule{% if scraped_at %}, scraped {{ scraped_at }}{% endif %}.
+    {% else %}Data term unknown. Re-run the scraper to record it.{% endif %}
+    Based on each class's regular weekly meeting time only. Finals and holidays are <strong>not</strong> included. Non-class reservations are included only for dates covered by the EMS scraper (<code>scraper/scrape_ems.py</code>), so "free" means "no class and no scraped reservation".
+    <br>
+    <a href="https://map.byu.edu/">campus map</a> &mdash;
+    <a href="https://github.com/phinjensen/byu-tools">original source</a> &mdash;
+    made with 🤔 by <a href="https://phinjensen.com/">Phin Jensen</a>
+  </footer>
+</body>
+</html>

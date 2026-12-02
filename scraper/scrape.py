@@ -1,171 +1,126 @@
-### USAGE:
-# Run python scrape.py from the same folder that has the `out` directory, with the first argument
-# being the semester to scrape in YYYYT format (with T being a term, 1-5) and then a Postgres connection
-# string, e.g.:
-#
-# python scrape.py 20224 postgresql://localhost:5342/byu
-#
-# Note that the terms are a bit odd. It seems to be:
-# Winter: 1
-# Spring: 3
-# Summer: 4
-# Fall: 5
-#
-# Just check the requests in the web app.
-import os
+# USAGE: python scraper/scrape.py <YYYYT> <postgres url>
+# e.g.   python scraper/scrape.py 20265 postgresql://localhost/byu_tools
+# Term digit T: Winter=1, Spring=3, Summer=4, Fall=5. The tables must already
+# exist (psql <db> -f schema.sql). Re-running replaces all schedule data.
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
+import json
 import re
 import sys
-import time
-
-from bs4 import BeautifulSoup
 import psycopg2
 import requests
 
-
-COLUMNS = {
-    "course": 0,
-    "class_period": 7,
-    "days": 8,
-}
-
-TIME_FORMAT = "%I:%M%p"
-
 YEAR_TERM = sys.argv[1]
+DB_URL = sys.argv[2]
+HOST = "https://commtech." + "byu.edu/noauth/classSchedule/"
+
+DAY_COLS = [
+    ("mon", "M"),
+    ("tue", "T"),
+    ("wed", "W"),
+    ("thu", "Th"),
+    ("fri", "F"),
+    ("sat", "Sa"),
+    ("sun", "Su"),
+]
 
 
-def open_or_download_file(filename, fetch_fn):
-    try:
-        with open(f"out/{YEAR_TERM}/{filename}", "r") as fh:
-            html = fh.read()
-    except FileNotFoundError:
-        html = fetch_fn()
-        with open(f"out/{YEAR_TERM}/{filename}", "w") as fh:
-            print(html, file=fh)
-        time.sleep(0.1)  # to avoid overwhelming the server
-    return html
-
-
-def get_class_info(row):
-    times = row.find_all("td")[COLUMNS["class_period"]].text.strip().replace("a", "am").replace("p", "pm").split(" - ")
-    if len(times) < 2:
+def fmt_time(hhmm):
+    if not hhmm or len(hhmm) < 4:
         return None
-    start, end = times
-    start = time.strptime(start, TIME_FORMAT)
-    end = time.strptime(end, TIME_FORMAT)
-    days = row.find_all("td")[COLUMNS["days"]].text.strip()
-    return {
-        "name": row.find_all("td")[COLUMNS["course"]].text.strip(),
-        "start": start,
-        "end": end,
-        # TODO: There is a "Daily" value that appears in the days field
-        "days": ["M", "T", "W", "Th", "F"]
-        if days == "Daily"
-        else re.findall(r"(Th|Sa|Su|M|T|W|F)", days),
-    }
+    return f"{hhmm[:2]}:{hhmm[2:4]}:00"
 
 
-def get_room_info(building, room):
-    html = open_or_download_file(
-        f"{building}-{room}.html",
-        lambda: requests.post(
-            "https://y.byu.edu/class_schedule/cgi/classRoom2.cgi",
-            data={
-                "year_term": YEAR_TERM,
-                "building": building,
-                "room": room,
-            },
-        ).text,
+def fetch_sections(session_id, course_id):
+    resp = requests.post(
+        HOST + "ajax/getSections.php",
+        data={"courseId": course_id, "sessionId": session_id, "yearterm": YEAR_TERM},
+        timeout=20,
     )
-    result = {}
-    soup = BeautifulSoup(html, "html.parser")
-    result["description"] = soup.find("input", attrs={"name": "room_desc"})["value"]
-    result["capacity"] = int(soup.find("input", attrs={"name": "capacity"})["value"])
-    result["classes"] = []
-    schedule_table = soup.find("th", string=re.compile("Instructor"))  # .parent.parent
-    if schedule_table:
-        schedule_table = schedule_table.parent.parent
-        for row in schedule_table.find_all("tr")[1:]:
-            info = get_class_info(row)
-            if info:
-                result["classes"].append(info)
-    return result
-
-
-def get_buildings_rooms(buildings):
-    for building in buildings:
-        html = open_or_download_file(
-            f"{building}-list.html",
-            lambda: requests.post(
-                "https://y.byu.edu/class_schedule/cgi/classRoom2.cgi",
-                data={
-                    "e": "@loadRooms",
-                    "year_term": YEAR_TERM,
-                    "building": building,
-                },
-            ).text,
-        )
-        soup = BeautifulSoup(html, "html.parser")
-        table = soup.find("table")
-        if table: # some buildings (e.g. MOA) may have no table on this page
-            yield (building, [tag.text for tag in table.find_all("a")])
+    return resp.json().get("sections", [])
 
 
 def main():
-    try:
-        os.mkdir(f"out/{YEAR_TERM}")
-    except FileExistsError:
-        print("Folder exists.")
-    # TODO: env variables
-    conn = psycopg2.connect(sys.argv[2])
+    print(f"Fetching building list for term {YEAR_TERM}...")
+    index_html = requests.get(HOST + "index.php", timeout=20).text
+    sid = re.search(r"_session_id\s*=\s*['\"]([^'\"]+)", index_html).group(1)
+    bldg_json = re.search(r"_building_list\s*=\s*(\[.*?\]);", index_html).group(1)
+    buildings = [b["building"] for b in json.loads(bldg_json) if b.get("building")]
+
+    course_ids = set()
+    for bldg in buildings:
+        res = requests.post(
+            HOST + "ajax/getClasses.php",
+            data={
+                "searchObject[yearterm]": YEAR_TERM,
+                "searchObject[building]": bldg,
+                "sessionId": sid,
+            },
+            timeout=20,
+        ).json()
+        courses = res.values() if isinstance(res, dict) else res
+        for c in courses:
+            cid = f"{c['curriculum_id']}-{c['title_code']}"
+            course_ids.add(cid)
+
+    print(f"Found {len(course_ids)} courses across {len(buildings)} buildings. Fetching sections...")
+
+    building_rooms = {}
+    events_by_room = {}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(fetch_sections, sid, cid): cid for cid in course_ids}
+        for idx, fut in enumerate(as_completed(futures), 1):
+            if idx % 250 == 0 or idx == len(course_ids):
+                print(f"  Processed {idx}/{len(course_ids)} courses...")
+            for sec in fut.result():
+                course_name = f"{sec.get('dept_name', '')} {sec.get('catalog_number', '')}{sec.get('catalog_suffix') or ''} -{sec.get('section_number', '')}"[:32]
+                for t in sec.get("times") or []:
+                    bldg = (t.get("building") or "").strip()
+                    room = (t.get("room") or "").strip()
+                    start = fmt_time(t.get("begin_time"))
+                    end = fmt_time(t.get("end_time"))
+                    days = [code for col, code in DAY_COLS if t.get(col)]
+                    if not (bldg and room and start and end and days):
+                        continue
+                    building_rooms.setdefault(bldg, set()).add(room)
+                    events_by_room.setdefault((bldg, room), []).append(
+                        (course_name, days, start, end)
+                    )
+
+    print("Saving to PostgreSQL...")
+    conn = psycopg2.connect(DB_URL)
     cur = conn.cursor()
     cur.execute("TRUNCATE buildings CASCADE")
-    index = open_or_download_file(
-        "classRoom2.cgi",
-        lambda: requests.post(
-            "https://y.byu.edu/class_schedule/cgi/classRoom2.cgi",
-            data={ "year_term": YEAR_TERM, },
-        ).text
-    )
 
-    soup = BeautifulSoup(index, "html.parser")
-    buildings = [
-        tag["value"]
-        for tag in soup.find("select", attrs={"name": "Building"}).find_all(
-            "option"
-        )
-    ]
-
-    classes = 0
-    for building, rooms in get_buildings_rooms(buildings):
-        print(building)
-        cur.execute(
-            "INSERT INTO buildings (name) VALUES (%s) RETURNING id", (building,)
-        )
-        building_id = cur.fetchone()[0]
-        for room in rooms:
-            room_info = get_room_info(building, room)
+    total_events = 0
+    for bldg in sorted(building_rooms):
+        cur.execute("INSERT INTO buildings (name) VALUES (%s) RETURNING id", (bldg,))
+        bldg_id = cur.fetchone()[0]
+        for room in sorted(building_rooms[bldg]):
             cur.execute(
                 "INSERT INTO rooms (building_id, number, description) VALUES (%s, %s, %s) RETURNING id",
-                (building_id, room, room_info["description"]),
+                (bldg_id, room, "CLASSROOM"),
             )
             room_id = cur.fetchone()[0]
-            for class_ in room_info["classes"]:
-                print(f"    {classes:04}: {class_['name']}")
-                classes += 1
-                # TODO: How do we deal with time zones? Might be best to not store them and simply
-                # look up the current time in mountain time to query a "now" value?
+            for name, days, start, end in events_by_room.get((bldg, room), []):
                 cur.execute(
                     """INSERT INTO events (room_id, name, days, start_time, end_time)
                        VALUES (%s, %s, %s::weekday[], %s, %s)""",
-                    (
-                        room_id,
-                        class_["name"],
-                        class_["days"],
-                        time.strftime("%H:%M:00 MST", class_["start"]),
-                        time.strftime("%H:%M:00 MST", class_["end"]),
-                    ),
+                    (room_id, name, days, start, end),
                 )
-            conn.commit()
+                total_events += 1
+
+    # Remember which term this is so the site can show it
+    cur.execute("CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value text NOT NULL)")
+    cur.execute(
+        "INSERT INTO meta VALUES ('term', %s), ('scraped_at', %s) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+        (YEAR_TERM, date.today().isoformat()),
+    )
+
+    conn.commit()
+    print(f"Done! Loaded {len(building_rooms)} buildings and {total_events} class meetings.")
 
 
 if __name__ == "__main__":

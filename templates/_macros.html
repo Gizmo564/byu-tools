@@ -1,0 +1,15 @@
+{% macro room_picker(action, buildings, building, rooms, number) %}
+<form class="f" method="get" action="{{ action }}">
+  <label>Building
+    <select name="building" onchange="this.form.room.value=''; this.form.submit()">
+      <option value="">-- select --</option>
+      {% for b in buildings %}<option {{ 'selected' if b.name == building }}>{{ b.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Room
+    <input name="room" value="{{ number }}" list="rooms" placeholder="e.g. 321" autocomplete="off">
+    <datalist id="rooms">{% for r in rooms %}<option value="{{ r.number }}">{% endfor %}</datalist>
+  </label>
+  <button>View</button>
+</form>
+{% endmacro %}
